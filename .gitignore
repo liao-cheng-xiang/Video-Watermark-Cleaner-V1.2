@@ -64,3 +64,4 @@ demo*.mp4
 *.swp
 .DS_Store
 Thumbs.db
+dist_full/

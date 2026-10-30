@@ -40,7 +40,7 @@ Unsigned build: if SmartScreen warns, click **More info → Run anyway**.
 ## 校验 / Checksum
 
 ```
-视频去水印_v1.2.0_win64.zip
+video-watermark-cleaner_v1.2.0_win64.zip
 SHA-256  2E0D87DDE97CD83EC9AF6EAF53C992726CBE8C469615195D1F11D0694043C166
 大小     485.8 MB
 ```

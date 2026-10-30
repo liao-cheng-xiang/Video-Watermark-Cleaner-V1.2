@@ -45,7 +45,7 @@ if (Test-Path $cfg) {
 }
 
 $leaf = Split-Path $Dist -Leaf
-$name = "${leaf}_v${version}_win64"
+$name = "video-watermark-cleaner_v${version}_win64"
 $zip = Join-Path $OutDir "$name.zip"
 
 $sizeBytes = (Get-ChildItem -LiteralPath $Dist -Recurse -File | Measure-Object Length -Sum).Sum
