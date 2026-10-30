@@ -1,0 +1,30 @@
+# ============================================================
+#  可选：高质量 AI 修复依赖（LaMa / ProPainter）
+#  基础功能（opencv / 手动框选 / 自动化脚本）不需要这些包。
+#
+#  三选一安装，取决于你的硬件：
+# ============================================================
+
+# --- 方案 A：CPU 推理（任何机器都能跑，慢）---------------------
+onnxruntime>=1.17
+
+# --- 方案 B：NVIDIA GPU 推理（推荐，快 10~30 倍）---------------
+# 前置：CUDA 12.x + cuDNN 9.x（版本必须与 onnxruntime-gpu 匹配）
+#   pip uninstall -y onnxruntime
+#   pip install onnxruntime-gpu>=1.17
+# onnxruntime-gpu>=1.17
+
+# --- 方案 C：Windows 通用显卡（AMD / Intel 核显也能用 DirectML）-
+#   pip install onnxruntime-directml>=1.17
+# onnxruntime-directml>=1.17
+
+# --- 可选：YOLO 水印检测（需要你自己标注并训练模型）------------
+# ultralytics>=8.1
+
+# --- 可选：SAM / SAM2 遮罩细化 ---------------------------------
+# pip install git+https://github.com/facebookresearch/segment-anything.git
+# 还需要下载权重 sam_vit_h_4b8939.pth 到 models/
+
+# --- 可选：ProPainter 视频级修复（推荐用独立环境，见 README）----
+# torch>=2.1
+# torchvision>=0.16

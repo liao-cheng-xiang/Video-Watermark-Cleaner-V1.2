@@ -1,0 +1,191 @@
+# =============================================================================
+# 视频去水印（学术研究用途）— 后端与硬件配置
+# -----------------------------------------------------------------------------
+# 约定：
+#   1) Engine 的 resource_profile（显存/分辨率需求）以 app/engines/profiles.py
+#      的实测数字为唯一真源，本文件只做**参数覆盖**与实验开关。
+#   2) 本文件所有显存数字都是"可用预算"，不是标称容量。
+#      RTX 5060 Laptop 标称 8GB，实测 total=7.96GB、idle free≈7.2GB，
+#      预检再乘 0.85 并预留 0.8GB → 真实预算约 6.1GB。
+#   3) 改动本文件即可复现不同实验条件；改动 profiles.py 等于改硬件假设。
+# =============================================================================
+
+hardware:
+  # 三源取最小后乘此系数（pynvml / nvidia-smi / torch.mem_get_info）
+  safe_ratio: 0.85
+  # 额外预留。默认 0：torch.mem_get_info 已扣过驱动/context，再减会重复扣减
+  # 实测 pynvml 7.20 / nvidia-smi 7.20 / torch 6.88 → min×0.85 = 5.85GB
+  reserved_gb: 0.0
+  # 低于此预算判为无 GPU，只走 OpenCV。原文 6.0，实测 5.85 会被误判，故取 5.0
+  min_gpu_budget_gb: 5.0
+  # 打包环境跳过 torch 探针（避免在 GUI 进程导入 torch）
+  skip_torch_probe_when_frozen: true
+
+academic:
+  # 仅此开关为 true 时，DiffuEraser 才可能被选中
+  experiment_mode: false
+  # 记录每次降级决策，便于论文复现实验条件
+  log_degradation: true
+
+# -----------------------------------------------------------------------------
+# 降级链（8GB 特化）。
+# 顺序即优先级；末尾必须是 opencv，否则参数校验会报错。
+# DiffuEraser 默认不在链上，只在 experiment_mode=true 时前置。
+# -----------------------------------------------------------------------------
+fallback_chain:
+  order: [propainter, migan, lama, opencv]
+  experiment_order: [diffueraser, propainter, migan, lama, opencv]
+  notes: |
+    RTX 5060 8GB 实测预算约 6.1GB，落在 [6, 8) 档：
+    - 默认 Engine = migan（512 级逐帧，720p 显存充裕）
+    - propainter 仅在显式选择时以 480×360 运行（默认 720p 需 19GB，8GB 不可行）
+    - diffueraser 需 experiment_mode 且 ≤640×360
+
+engines:
+
+  # ---------------------------------------------------------------------------
+  # 1. OpenCV：最终兜底，始终可用
+  # ---------------------------------------------------------------------------
+  opencv:
+    enabled: true
+    family: cpu
+    resource_profile:
+      min_vram_gb: 0.0
+      recommended_vram_gb: 0.0
+      recommended_resolution: [3840, 2160]
+    params:
+      method: telea        # telea | ns
+      radius: 3
+
+  # ---------------------------------------------------------------------------
+  # 2. MI-GAN ONNX：8GB 下的默认高质量逐帧方案
+  # ---------------------------------------------------------------------------
+  migan:
+    enabled: true
+    family: ort
+    resource_profile:
+      min_vram_gb: 2.0
+      recommended_vram_gb: 4.0
+      recommended_resolution: [1280, 720]
+    model: models/migan.onnx
+    params:
+      size: [512, 512]
+      roi_pad: 24
+      mask_threshold: 32
+      fp16: false
+      allow_dml: true      # 仅当安装了 onnxruntime-directml 才生效
+      allow_tensorrt: false
+    ort:
+      # 按预算的 70% 设置 gpu_mem_limit（见 engines/ort_session.py）
+      vram_fraction: 0.70
+      arena_extend_strategy: kSameAsRequested
+      cudnn_conv_algo_search: HEURISTIC
+    param_ladder:
+      - {tile: 512, fp16: false}
+      - {tile: 384, fp16: false}
+
+  # ---------------------------------------------------------------------------
+  # 3. LaMa ONNX：备选高质量（动画/图文排版/高分辨率帧更稳）
+  # ---------------------------------------------------------------------------
+  lama:
+    enabled: true
+    family: ort
+    resource_profile:
+      min_vram_gb: 2.0
+      recommended_vram_gb: 4.0
+      recommended_resolution: [1280, 720]
+    model: models/lama_fp32.onnx
+    params:
+      max_side: 1280
+      context_ratio: 0.6
+      feather: 0        # 必须 0：羽化会把水印边缘原始像素混回来
+      prefer_gpu: true
+    param_ladder:
+      - {tile: 512, fp16: false}
+      - {tile: 384, fp16: false}
+
+  # ---------------------------------------------------------------------------
+  # 4. ProPainter：视频感知学术基线（PyTorch，降级启用）
+  # ---------------------------------------------------------------------------
+  propainter:
+    enabled: true
+    family: torch
+    resource_profile:
+      # 实测：720p/50帧/FP16 ≈19GB；480p ≈7GB；640×480 ≈6GB
+      min_vram_gb: 6.0
+      recommended_vram_gb: 19.0
+      min_resolution: [480, 360]
+      recommended_resolution: [1280, 720]
+      recommended_fp16: true
+      recommended_subvideo_length: 50
+    repo_dir: external/ProPainter
+    weights:
+      - weights/ProPainter.pth
+      - weights/recurrent_flow_completion.pth
+      - weights/raft-things.pth
+    # 8GB 安全起点（对应设计矩阵 6~8GB 档）
+    params:
+      fp16: true
+      subvideo_length: 40
+      neighbor_length: 4
+      ref_stride: 20
+      resolution: [480, 360]
+      overlap: 4
+    # OOM 收缩顺序：一次只动一个维度，便于日志归因
+    param_ladder:
+      - {fp16: true, subvideo_length: 50, neighbor_length: 6, ref_stride: 15, resize_ratio: 1.0}
+      - {fp16: true, subvideo_length: 40, neighbor_length: 6, ref_stride: 15, resize_ratio: 1.0}
+      - {fp16: true, subvideo_length: 40, neighbor_length: 4, ref_stride: 15, resize_ratio: 1.0}
+      - {fp16: true, subvideo_length: 40, neighbor_length: 4, ref_stride: 20, resize_ratio: 1.0}
+      - {fp16: true, subvideo_length: 40, neighbor_length: 4, ref_stride: 20, resize_ratio: 0.5}
+
+  # ---------------------------------------------------------------------------
+  # 5. DiffuEraser：扩散范式对照（默认禁用，仅学术实验模式）
+  # ---------------------------------------------------------------------------
+  diffueraser:
+    enabled: false        # 必须配合 academic.experiment_mode: true
+    family: torch
+    resource_profile:
+      min_vram_gb: 8.0
+      recommended_vram_gb: 12.0
+      recommended_resolution: [640, 360]
+      hard_max_pixels: 230400     # 640×360，超过则拒绝启动
+    repo_dir: external/DiffuEraser
+    params:
+      width: 640
+      height: 360
+      steps: 30
+      fp16: true
+      experiment_mode: false
+    env:
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+    param_ladder:
+      - {width: 640, height: 360, steps: 30, fp16: true}
+      - {width: 512, height: 288, steps: 24, fp16: true}
+      - {width: 512, height: 288, steps: 16, fp16: true}
+
+  # ---------------------------------------------------------------------------
+  # 6. Decouple and Couple：学术对比方法（占位 / 复现接口）
+  # ---------------------------------------------------------------------------
+  decouple_couple:
+    enabled: false
+    family: torch
+    resource_profile:
+      min_vram_gb: 8.0
+      recommended_vram_gb: 16.0
+    paper: "Decouple and Couple, IEEE TIP 2025"
+    # 研究者把官方实现放到该路径，并导出一个 infer_frame(frame, mask) -> frame
+    entry: ""             # 例：external/decouple_couple/infer.py
+    params: {}
+
+# -----------------------------------------------------------------------------
+# ORT 配置说明
+# -----------------------------------------------------------------------------
+ort_notes: |
+  provider 优先级：Tensorrt > CUDA > DML > CPU（只保留本机真实存在的）。
+  本机实测 available = [TensorrtExecutionProvider, CUDAExecutionProvider, CPUExecutionProvider]
+  —— 没有 DmlExecutionProvider，因为 onnxruntime-gpu 与 onnxruntime-directml
+  是编译期互斥的两个发行包，装在同一环境会互相覆盖 DLL。
+  因此"无 CUDA 的独显走 DML"需要另装 onnxruntime-directml 并设置 allow_dml。
+  DirectML 已进入 sustained engineering（新特性转向 WinML），
+  学术用途下建议直接用 CUDA 或 CPU，避免踩驱动边界。

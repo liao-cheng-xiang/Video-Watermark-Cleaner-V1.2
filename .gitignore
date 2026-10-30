@@ -1,0 +1,66 @@
+# 虚拟环境 / 依赖
+.venv/
+venv/
+env/
+.pylibs/
+*.egg-info/
+
+# 构建产物
+build/
+dist/
+dist_prev/
+dist_new/
+releases/
+*.spec.bak
+__pycache__/
+*.py[cod]
+*.pyd
+
+# 测试 / 静态检查缓存
+.ruff_cache/
+.pytest_cache/
+tests/**/__pycache__/
+
+# 模型权重（体积大，不入库）
+models/*.onnx
+models/*.pth
+models/*.pt
+models/*.engine
+
+# 打包时复制进来的 FFmpeg（体积大，不入库）
+bin/*.exe
+bin/*.dll
+
+# 外部仓库
+external/
+
+# 运行产物
+output/
+输出/
+*.log
+.vwc_tmp_*/
+.tmp/
+tiles/
+
+# 测试 / 调试残留（跑测试会在项目根留下这些目录）
+vwc_*/
+probe*/
+.tmptest/
+.eval/
+smoke_*
+
+# 测试素材（媒体文件容易几百 MB，别让它们误入仓库）
+test_*.mp4
+*_cleaned.mp4
+demo*.mp4
+*.mp4
+*.mov
+*.mkv
+*.avi
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

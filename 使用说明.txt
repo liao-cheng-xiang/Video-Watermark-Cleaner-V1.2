@@ -1,0 +1,248 @@
+﻿════════════════════════════════════════════════════════════════════
+  视频去水印小工具  Video Watermark Cleaner
+════════════════════════════════════════════════════════════════════
+
+⚠️ 使用边界
+   本工具仅用于处理你拥有版权或已获得明确授权的视频。
+   禁止用于去除他人作品的版权水印、作者署名、来源标识，
+   或规避视频平台的内容识别与审核机制。
+
+
+────────────────────────────────────────────────────────────────────
+  怎么启动
+────────────────────────────────────────────────────────────────────
+
+【图形界面】
+   双击  视频去水印.exe
+   首次运行会弹出「使用须知与合规声明」，确认后进入主界面。
+   也可以把视频或图片文件直接拖到 exe 上打开。
+
+【命令行 / 批量处理】
+   打开 cmd 或 PowerShell，cd 到本目录，运行 视频去水印-命令行.exe
+
+   视频去水印-命令行.exe --help                        查看全部参数
+   视频去水印-命令行.exe in.mp4 -o out.mp4 --rect 20,20,240,90
+   视频去水印-命令行.exe --batch D:\clips -o D:\out --rect 20,20,240,90 --jobs 2
+
+   图片去水印（PNG/JPG/WebP/BMP/TIFF）：
+   视频去水印-命令行.exe photo.jpg -o photo_cleaned.png --rect 100,820,480,90
+   视频去水印-命令行.exe --batch D:\照片 -o D:\输出 --rect 100,820,480,90
+
+
+────────────────────────────────────────────────────────────────────
+  基本流程（图形界面）
+────────────────────────────────────────────────────────────────────
+
+   1. 拖入视频，或点「打开视频…」
+   2. 在画面上按住左键拖动，框住水印区域
+      · 拖动区域内部 = 移动     · 拖动手柄 = 缩放
+      · Delete = 删除选中       · 方向键 = 微调（Shift 加速）
+   3. 点「预览单帧修复效果」快速确认参数
+   4. 点「开始处理」
+
+   水印位置会移动？勾选「跟踪运动水印」，先点「测试跟踪」看可靠性报告，
+   确认可用再正式处理。
+
+   多个视频？用底部的「批量队列」。
+
+
+────────────────────────────────────────────────────────────────────
+  图片去水印
+────────────────────────────────────────────────────────────────────
+
+    把图片拖进窗口，或点「打开图片…」（Ctrl+Shift+O），框选水印后点「开始处理」。
+
+    · 支持 PNG / JPG / WebP / BMP / TIFF
+    · 透明通道、灰度图原样保留；JPEG 默认质量 95，PNG 无损
+    · 图片没有时间轴，时间范围 / 跟踪 / 编码这些设置会自动置灰
+    · 水印区域较大时自动分块，每块按原始清晰度修复（不会整块缩糊）
+    · 默认按显存自动选修复引擎（有 GPU 时用 AI 修复；想强制快速可加 --mode opencv）
+
+    水印旁边压着画面自带的文字时，程序可能分不清哪部分是水印，
+    把框画紧一点就行（或用 --image-mask rect）。
+
+
+────────────────────────────────────────────────────────────────────
+  依赖说明
+────────────────────────────────────────────────────────────────────
+
+【FFmpeg】必需
+   本包若已自带 ffmpeg.exe / ffprobe.exe，则开箱即用。
+   若没有，程序按以下顺序查找：
+       1. 环境变量 VWC_FFMPEG_DIR 指向的目录
+       2. 本 exe 所在目录（含随包的 _internal\）
+       3. 本项目 bin\ 目录
+       4. 系统 PATH
+   安装方式：winget install --id Gyan.FFmpeg -e
+
+【AI 模型】本包已内置
+   包内自带 lama_fp32.onnx，所以「高质量模式」开箱可用（需要支持 CUDA 的显卡才快；
+   没有 GPU 会自动落到 CPU，速度慢但能用）。
+   想换模型：把新的 .onnx 放到 exe 同级的 models\ 目录即可，外部优先于包内，不用重新打包。
+   模型来源与许可见 models\README.md（LaMa 官方权重为 CC BY-NC 4.0，仅限非商业用途）。
+
+
+────────────────────────────────────────────────────────────────────
+  常见问题
+────────────────────────────────────────────────────────────────────
+
+启动闪退？
+   用命令行运行 视频去水印-命令行.exe --help 看是否有报错；
+   日志文件在 %LOCALAPPDATA%\VideoWatermarkCleaner\logs\
+
+杀毒软件报毒？
+   PyInstaller 打包的程序常被误报，把本目录加入白名单即可。
+
+导出的视频没有声音？
+   源视频本身就无音轨，或音频编码无法直接复制（会自动转 AAC 重试）。
+   具体原因见界面日志面板。
+
+水印边缘还有一圈浅影？
+   把「遮罩扩张」从 6 调到 10~16，重跑。
+
+图片修完还有水印轮廓？
+   用 --image-mask rect 把框向外多画 3~6 px 再试。
+
+图片里画面自带的文字也被修掉了？
+   单张图无法区分「水印」和同一区域里的画面文字，把框画紧即可。
+
+完整文档见同目录下的 README.md。
+
+
+────────────────────────────────────────────────────────────────────
+  界面语言（中文 / English）
+────────────────────────────────────────────────────────────────────
+
+    菜单「设置 → 语言 / Language」→ 选 中文 或 English。
+
+    · 立即生效，不需要重启；选择会被记住，下次启动沿用
+    · 菜单、分组标题、按钮、下拉框、表单标签、状态栏、
+      画布提示、合规声明与「关于」都会切换
+    · 处理日志（引擎输出）仍为中文
+
+
+────────────────────────────────────────────────────────────────────
+  安全提示（SmartScreen / 杀毒软件）
+────────────────────────────────────────────────────────────────────
+
+    本程序没有数字签名。从网上下载后首次运行时，Windows 可能提示
+    「Windows 已保护你的电脑」：
+
+        点「更多信息」→「仍要运行」
+
+    杀毒软件报毒多为 PyInstaller 的启发式误报：
+    打开「保护历史记录」→ 找到该文件 → 还原 / 允许。
+
+    运行前建议先解除下载锁定（右键 zip → 属性 → 勾「解除锁定」），
+    或在 PowerShell 里：
+
+        Unblock-File .\视频去水印_v1.1.0_win64.zip
+        Get-ChildItem .\视频去水印 -Recurse -File | Unblock-File
+
+    校验文件（与 Release 页面公布的 SHA256 对比）：
+
+        Get-FileHash .\视频去水印_v1.1.0_win64.zip -Algorithm SHA256
+
+    仍被拦：设置 → 隐私和安全性 → Windows 安全中心 →
+    应用和浏览器控制 → 基于声誉的保护 → 临时关闭「检查应用和文件」
+    （仅本机临时使用，用完记得恢复）。
+
+    彻底解决办法是给程序做代码签名（EV 证书可立即消除提示）。
+
+
+────────────────────────────────────────────────────────────────────
+  反馈与联系
+────────────────────────────────────────────────────────────────────
+
+    邮箱：2481934861@qq.com
+
+    反馈时请附上：版本号（标题栏）、Windows 版本、素材的编码 / 分辨率 / 帧率，
+    以及日志面板里的报错原文。请勿上传他人版权素材。
+
+
+────────────────────────────────────────────────────────────────────
+  隐私
+────────────────────────────────────────────────────────────────────
+
+完全本地运行，不上传任何视频数据，不收集任何个人信息。
+唯一写入的用户目录是 %LOCALAPPDATA%\VideoWatermarkCleaner\（日志），
+可随时删除。
+
+
+════════════════════════════════════════════════════════════════════
+  English
+════════════════════════════════════════════════════════════════════
+
+USAGE BOUNDARY
+   This tool is for footage/images you own or are explicitly authorized to
+   edit. Do not use it to strip copyright watermarks, author attribution or
+   source marks from other people's work, or to evade platform moderation.
+
+START
+   GUI: double-click  视频去水印.exe  (the first run shows a compliance notice).
+        You can also drag a video or an image onto the window.
+   CLI: open cmd / PowerShell in this folder:
+        视频去水印-命令行.exe --help
+        视频去水印-命令行.exe in.mp4 -o out.mp4 --rect 20,20,240,90
+        视频去水印-命令行.exe --batch D:\clips -o D:\out --rect 20,20,240,90 --jobs 2
+        视频去水印-命令行.exe photo.jpg -o photo.png --rect 100,820,480,90
+
+VIDEO WORKFLOW (GUI)
+   1. Drag in a video or click "打开视频…" (Open video).
+   2. Drag on the frame to box the watermark. Drag inside to move, handles to
+      resize, Delete to remove, arrow keys to nudge (Shift = faster).
+   3. "预览单帧修复效果" (preview one frame) to check parameters quickly.
+   4. "开始处理" (start processing).
+   Moving watermark: enable tracking, then run "测试跟踪" (track test) first.
+
+IMAGE WORKFLOW
+   Drag an image in (PNG/JPG/WebP/BMP/TIFF), box the watermark, start.
+   Large regions are tiled and repaired at native resolution.
+   The default engine is auto (best available); --mode opencv forces the fast path.
+
+DEPENDENCIES
+   FFmpeg : bundled in this package (ffmpeg.exe / ffprobe.exe).
+   Model  : lama_fp32.onnx is bundled; a models\ folder next to the exe overrides it.
+   GPU    : the CUDA build uses NVIDIA GPUs. Without one, LaMa falls back to
+            CPU (works, but much slower).
+
+FAQ
+   Crash on start?  Run  视频去水印-命令行.exe --help  to see the error.
+                    Logs: %LOCALAPPDATA%\VideoWatermarkCleaner\logs\
+   Faint outline left?        Raise "mask expand" from 6 to 10~16 and re-run.
+   Image still has a ghost?   Use --image-mask rect and draw the box 3~6 px wider.
+   Scene text got removed?    A single image cannot separate a watermark from
+                              text that belongs to the scene; draw a tighter box.
+
+FEEDBACK
+   Email: 2481934861@qq.com
+   Please include: version, Windows version, codec / resolution / fps, and the
+   exact error text from the log panel. Do not send copyrighted material.
+
+UI LANGUAGE
+   Settings → Language → 中文 / English. Applies instantly and is remembered.
+   Menus, group titles, buttons, combos, form labels, status bar, canvas hints,
+   the compliance dialog and About are translated.
+   Processing log lines from the engine remain in Chinese in this version.
+
+SECURITY NOTICE (SmartScreen / antivirus)
+   The executables are not code-signed. When running a downloaded build, Windows
+   may show "Windows protected your PC":
+        click "More info" -> "Run anyway"
+   Antivirus alerts are usually PyInstaller heuristic false positives:
+        Windows Security -> Protection history -> Restore / Allow.
+   Unblock before running (zip and extracted folder):
+        Unblock-File .\视频去水印_v1.2.0_win64.zip
+        Get-ChildItem .\视频去水印 -Recurse -File | Unblock-File
+   Verify integrity (compare with the SHA256 on the Release page):
+        Get-FileHash .\视频去水印_v1.2.0_win64.zip -Algorithm SHA256
+   Still blocked? Temporarily turn off "Check apps and files" under
+   Windows Security -> App & browser control -> Reputation-based protection.
+   The only permanent fix is code signing (an EV certificate removes it at once).
+
+PRIVACY
+   Runs fully offline. No video data is uploaded and no personal data is
+   collected. The only user-directory write is
+   %LOCALAPPDATA%\VideoWatermarkCleaner\ (logs), which you can delete anytime.
+
+Full documentation: README.md in this folder.

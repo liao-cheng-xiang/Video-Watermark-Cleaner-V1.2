@@ -1,0 +1,23 @@
+# ============================================================
+#  视频去水印小工具 —— 基础依赖
+#  适用：Python 3.10 ~ 3.12（推荐 3.11 / 3.12，生态最全）
+#
+#  安装：
+#      python -m venv .venv
+#      .venv\Scripts\activate
+#      python -m pip install -U pip
+#      pip install -r requirements.txt
+#
+#  另外必须自行安装 FFmpeg（见 README「依赖安装」章节）。
+# ============================================================
+
+# --- 图形界面 ---
+PySide6>=6.6,<7.0
+
+# --- 视频解码/编码与数值计算 ---
+# 注意：opencv-python 自带 numpy 依赖，这里显式钉住下限
+numpy>=1.24
+opencv-python>=4.8
+
+# --- 打包（可选，仅发布 exe 时需要）---
+pyinstaller>=6.3
