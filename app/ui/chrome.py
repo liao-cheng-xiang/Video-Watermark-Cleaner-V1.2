@@ -21,7 +21,16 @@ import ctypes
 import ctypes.wintypes
 import sys
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import (
+    Property,
+    QEasingCurve,
+    QEvent,
+    QPointF,
+    QPropertyAnimation,
+    QRectF,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -48,20 +57,45 @@ class TrafficLight(QAbstractButton):
     def __init__(self, kind: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.kind = kind
-        self._hover = False
+        self._hover_level = 0.0
         self.setFixedSize(12, 12)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self._hover_anim = QPropertyAnimation(self, b"hoverLevel", self)
+        self._hover_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def _get_hover(self) -> float:
+        return self._hover_level
+
+    def _set_hover(self, value: float) -> None:
+        self._hover_level = float(value)
+        self.update()
+
+    hoverLevel = Property(float, _get_hover, _set_hover)
+
+    def _animate_hover(self, target: float, duration: int) -> None:
+        try:
+            from .motion import animations_enabled
+
+            if not animations_enabled():
+                self._hover_level = target
+                self.update()
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        self._hover_anim.stop()
+        self._hover_anim.setDuration(duration)
+        self._hover_anim.setStartValue(self._hover_level)
+        self._hover_anim.setEndValue(target)
+        self._hover_anim.start()
 
     def enterEvent(self, event) -> None:  # noqa: N802
-        self._hover = True
-        self.update()
+        self._animate_hover(1.0, 140)
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
-        self._hover = False
-        self.update()
+        self._animate_hover(0.0, 170)
         super().leaveEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -69,14 +103,16 @@ class TrafficLight(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         active = self.window().isActiveWindow() if self.window() else True
         color = {"close": _CLOSE, "min": _MIN, "zoom": _ZOOM}[self.kind]
-        if not active and not self._hover:
+        if not active and self._hover_level < 0.2:
             color = _INACTIVE
         painter.setPen(Qt.PenStyle.NoPen)
+        # 悬停时圆点轻微放大 0.4px，产生"浮起"的手感
+        grow = 0.4 * self._hover_level
         painter.setBrush(QColor(color))
-        painter.drawEllipse(QRectF(0.5, 0.5, 11.0, 11.0))
+        painter.drawEllipse(QRectF(0.5 - grow, 0.5 - grow, 11.0 + 2 * grow, 11.0 + 2 * grow))
 
-        if self._hover and self.isEnabled():
-            glyph = QColor(60, 30, 10, 190)
+        if self._hover_level > 0.02 and self.isEnabled():
+            glyph = QColor(60, 30, 10, int(205 * self._hover_level))
             pen = QPen(glyph, 1.4)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(pen)

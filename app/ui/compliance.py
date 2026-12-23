@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import APP_ID, APP_NAME_CN, APP_VERSION, ORG_NAME
-from . import i18n
+from . import i18n, motion
 
 COMPLIANCE_HTML_ZH = f"""
 <h3>使用须知与合规声明</h3>
@@ -109,6 +109,10 @@ class ComplianceDialog(QDialog):
 
         self.check.toggled.connect(self._ok.setEnabled)
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self._fade_anim = motion.fade_in_window(self, motion.DUR_MED)
 
     @staticmethod
     def ensure_accepted(parent=None) -> bool:

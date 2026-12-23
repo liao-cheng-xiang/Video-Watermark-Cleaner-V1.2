@@ -25,7 +25,7 @@
 > 反馈 / 联系：**2481934861@qq.com**（也欢迎在仓库 Issues 里提问）
 > English readers: jump to **[English Quick Start](#english-quick-start)**.
 
-**界面预览（Apple / macOS 风格外观，v1.3.0）**
+**界面预览（Apple / macOS 风格外观，v1.4.0）**
 
 ![视频模式 · Apple 风格界面](docs/screenshots/ui_apple_video.png)
 ![图片模式 · Apple 风格界面](docs/screenshots/ui_apple_image.png)
@@ -33,7 +33,11 @@
 
 > 无边框圆角窗口 + 左上角红黄绿交通灯 + 居中标题 + 白色分组卡片浮于浅灰底（类似 macOS「系统设置」）
 > + 深色圆角预览画布（类似 QuickTime）+ 细窄浮层滚动条 + 系统蓝强调色。仅改外观，全部功能与快捷键保持不变。
-> 主题定义在 `app/ui/theme.py`，窗口外框在 `app/ui/chrome.py`。
+> 主题定义在 `app/ui/theme.py`，窗口外框在 `app/ui/chrome.py`，交互动效在 `app/ui/motion.py`。
+>
+> **交互动效（v1.4.0）**：窗口淡入、按钮按压缩放/变暗反馈、交通灯悬停渐变、进度条平滑过渡、
+> 设置面板惯性平滑滚动、菜单/徽标/合规弹窗淡入、画布首次出图淡入与新建/选中选区的高亮扩散。
+> 测试或截图可设 `VWC_DISABLE_ANIMATIONS=1` 关闭全部动效。
 
 ---
 
@@ -93,10 +97,14 @@ click **More info → Run anyway** (details in §9.2 *Windows Security Notice*).
 applies instantly and is remembered. Menu, buttons, labels, dialogs and canvas hints
 are translated; processing log lines from the engine remain in Chinese.
 
-**Appearance (v1.3.0)**: the interface follows Apple's macOS visual language — a
+**Appearance & motion (v1.4.0)**: the interface follows Apple's macOS visual language — a
 frameless rounded window with traffic lights and a centered title, white grouped cards
 on `#F5F5F7`, a dark rounded preview canvas, `#007AFF` accents and slim scrollbars.
-All processing features and shortcuts are unchanged.
+Interactions are animated with Qt's `QPropertyAnimation` (90–360ms, OutCubic): window
+fade-in, press feedback on buttons, animated traffic-light hover, smoothly interpolated
+progress bars, inertial smooth scrolling, fading menus/badge/dialogs, first-frame fade-in
+and a pulse highlight on new/selected watermark regions. Set `VWC_DISABLE_ANIMATIONS=1`
+to turn all motion off. All processing features and shortcuts are unchanged.
 
 ![English UI · Apple style](docs/screenshots/ui_apple_english.png)
 

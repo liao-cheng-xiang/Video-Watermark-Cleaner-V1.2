@@ -632,3 +632,7 @@ def apply_theme(app: QApplication | None = None) -> None:
     palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
     app.setPalette(palette)
     app.setStyleSheet(build_stylesheet())
+    # 交互动效（按钮按压反馈等）；可用 VWC_DISABLE_ANIMATIONS=1 全局关闭
+    from . import motion
+
+    motion.install(app)

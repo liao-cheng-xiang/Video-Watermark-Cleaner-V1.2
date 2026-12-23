@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# 测试里关闭交互动效：断言进度值/文本时不会被 200ms 的过渡动画干扰
+os.environ.setdefault("VWC_DISABLE_ANIMATIONS", "1")
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))

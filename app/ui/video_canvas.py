@@ -9,7 +9,18 @@
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import (
+    Property,
+    QEasingCurve,
+    QPoint,
+    QPointF,
+    QPropertyAnimation,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -21,7 +32,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QMenu, QWidget
 
-from . import i18n
+from . import i18n, motion
 
 #: 手柄大小（控件像素）
 HANDLE_SIZE = 7
@@ -60,6 +71,51 @@ class VideoCanvas(QWidget):
         self._orig_rect = QRect()
         self._resize_handle = ""
 
+        # 动效状态
+        self._pulse_index = -1
+        self._pulse_value = 1.0
+        self._pulse_anim: QPropertyAnimation | None = None
+        self._frame_reveal = 1.0
+        self._reveal_anim: QPropertyAnimation | None = None
+
+    # ------------------------------------------------------------------ #
+    # 动效属性（QPropertyAnimation 驱动）
+    # ------------------------------------------------------------------ #
+    def _get_region_pulse(self) -> float:
+        return self._pulse_value
+
+    def _set_region_pulse(self, value: float) -> None:
+        self._pulse_value = float(value)
+        self.update()
+
+    regionPulse = Property(float, _get_region_pulse, _set_region_pulse)
+
+    def _get_frame_reveal(self) -> float:
+        return self._frame_reveal
+
+    def _set_frame_reveal(self, value: float) -> None:
+        self._frame_reveal = float(value)
+        self.update()
+
+    frameReveal = Property(float, _get_frame_reveal, _set_frame_reveal)
+
+    def _animate_region(self, index: int) -> None:
+        """新建/选中区域时：外圈高亮由扩散到收拢（约 360ms）。"""
+        if not motion.animations_enabled() or not (0 <= index < len(self._regions)):
+            self._pulse_index = -1
+            self._pulse_value = 1.0
+            return
+        self._pulse_index = index
+        self._pulse_value = 0.0
+        if self._pulse_anim is None:
+            self._pulse_anim = QPropertyAnimation(self, b"regionPulse", self)
+            self._pulse_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._pulse_anim.stop()
+        self._pulse_anim.setDuration(360)
+        self._pulse_anim.setStartValue(0.0)
+        self._pulse_anim.setEndValue(1.0)
+        self._pulse_anim.start()
+
     # ------------------------------------------------------------------ #
     # 数据接口
     # ------------------------------------------------------------------ #
@@ -71,6 +127,7 @@ class VideoCanvas(QWidget):
 
     def set_frame(self, rgb: np.ndarray | None) -> None:
         """设置当前显示的画面（RGB ndarray）。"""
+        had_frame = self._pixmap is not None
         if rgb is None:
             self._image = None
             self._pixmap = None
@@ -79,22 +136,41 @@ class VideoCanvas(QWidget):
             self._image = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888).copy()
             self._pixmap = QPixmap.fromImage(self._image)
         self._recalc_display()
+        if self._pixmap is None:
+            self._frame_reveal = 1.0
+        elif not had_frame and motion.animations_enabled():
+            # 首次出图：从暗到亮淡入（约 300ms），后续视频帧不再动画
+            self._frame_reveal = 0.0
+            if self._reveal_anim is None:
+                self._reveal_anim = QPropertyAnimation(self, b"frameReveal", self)
+                self._reveal_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._reveal_anim.stop()
+            self._reveal_anim.setDuration(300)
+            self._reveal_anim.setStartValue(0.0)
+            self._reveal_anim.setEndValue(1.0)
+            self._reveal_anim.start()
         self.update()
 
     def clear_frame(self) -> None:
         self.set_frame(None)
 
     def set_regions(self, regions: list[tuple[int, int, int, int]]) -> None:
+        old_count = len(self._regions)
         self._regions = [QRect(int(x), int(y), int(w), int(h)) for x, y, w, h in regions]
         if self._selected >= len(self._regions):
             self._selected = -1
+        if len(self._regions) > old_count and self._regions:
+            self._animate_region(len(self._regions) - 1)
         self.update()
 
     def regions(self) -> list[tuple[int, int, int, int]]:
         return [(r.x(), r.y(), r.width(), r.height()) for r in self._regions]
 
     def set_selected(self, index: int) -> None:
-        self._selected = index if 0 <= index < len(self._regions) else -1
+        new_index = index if 0 <= index < len(self._regions) else -1
+        if new_index != self._selected and new_index >= 0:
+            self._animate_region(new_index)
+        self._selected = new_index
         self.update()
 
     def selected_index(self) -> int:
@@ -256,6 +332,7 @@ class VideoCanvas(QWidget):
             if video_rect.width() >= MIN_REGION_SIZE and video_rect.height() >= MIN_REGION_SIZE:
                 self._regions.append(video_rect)
                 self._selected = len(self._regions) - 1
+                self._animate_region(self._selected)
                 self.regionAdded.emit(
                     (video_rect.x(), video_rect.y(), video_rect.width(), video_rect.height())
                 )
@@ -397,13 +474,29 @@ class VideoCanvas(QWidget):
             return
 
         painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        if self._frame_reveal < 0.999:
+            painter.setOpacity(max(0.0, self._frame_reveal))
         painter.drawPixmap(self._disp, self._pixmap)
+        painter.setOpacity(1.0)
 
         # 已有区域
         for i, r in enumerate(self._regions):
             wr = self._to_widget_rect(r)
             selected = i == self._selected
             color = QColor(255, 159, 10) if selected else QColor(48, 209, 88)
+
+            # 新建/选中的区域：外圈高亮向外扩散并淡出（约 360ms）
+            if i == self._pulse_index and self._pulse_value < 0.999:
+                p = self._pulse_value
+                grow = (1.0 - p) * 10.0
+                glow = QColor(color)
+                glow.setAlpha(int(140 * (1.0 - p)))
+                painter.setPen(QPen(glow, 2.0 + 6.0 * (1.0 - p)))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRoundedRect(
+                    QRectF(wr).adjusted(-grow, -grow, grow, grow), 4 + grow, 4 + grow
+                )
+
             pen = QPen(color, 2)
             painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)

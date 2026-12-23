@@ -16,7 +16,7 @@ from pathlib import Path
 
 APP_ID = "VideoWatermarkCleaner"
 APP_NAME_CN = "视频去水印小工具"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 ORG_NAME = "LocalTools"
 
 #: 作者联系方式（界面「关于」与随包说明里展示；公开仓库里同样可见）

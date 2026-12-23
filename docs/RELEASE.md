@@ -148,7 +148,7 @@ git init
 git add .
 git status                     # ★ 确认列表里没有 dist/、models\*.onnx、bin\*.exe
 
-git commit -m "视频去水印 v1.3.0：图片模式、引擎分层、打包自检"
+git commit -m "视频去水印 v1.4.0：图片模式、引擎分层、打包自检"
 git branch -M main
 git remote add origin https://github.com/<你的用户名>/video-watermark-cleaner.git
 git push -u origin main
@@ -187,10 +187,10 @@ git push --force
 ### 4.1 网页操作
 
 1. 仓库页 → 右侧 **Releases** → **Draft a new release**
-2. **Choose a tag**：输入 `v1.3.0` → 点 "Create new tag"
-3. 标题：`视频去水印 v1.3.0`
-4. 说明：可以直接抄 `docs/RELEASE_NOTES_v1.3.0.md`
-5. 把 `releases\video-watermark-cleaner_v1.3.0_win64.zip` 拖进 **Attach binaries**
+2. **Choose a tag**：输入 `v1.4.0` → 点 "Create new tag"
+3. 标题：`视频去水印 v1.4.0`
+4. 说明：可以直接抄 `docs/RELEASE_NOTES_v1.4.0.md`
+5. 把 `releases\video-watermark-cleaner_v1.4.0_win64.zip` 拖进 **Attach binaries**
 6. **Publish release**
 
 ### 4.2 命令行（gh CLI）
@@ -199,16 +199,16 @@ git push --force
 winget install GitHub.cli
 gh auth login                                  # 选 GitHub.com → HTTPS → 浏览器登录
 
-gh release create v1.3.0 `
-  "releases\video-watermark-cleaner_v1.3.0_win64.zip" `
-  --title "视频去水印 v1.3.0" `
-  --notes-file docs\RELEASE_NOTES_v1.3.0.md
+gh release create v1.4.0 `
+  "releases\video-watermark-cleaner_v1.4.0_win64.zip" `
+  --title "视频去水印 v1.4.0" `
+  --notes-file docs\RELEASE_NOTES_v1.4.0.md
 ```
 
 自检：
 
 ```powershell
-gh release view v1.3.0
+gh release view v1.4.0
 ```
 
 ---

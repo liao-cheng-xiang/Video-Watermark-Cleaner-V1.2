@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 
 from ..config import SUPPORTED_VIDEO_EXTS, is_supported_video
 from . import i18n
+from .motion import AnimatedProgressBar
 from ..core.batch import (
     CANCELLED,
     DONE,
@@ -113,7 +114,7 @@ class BatchPanel(QGroupBox):
         opts.addStretch(1)
         layout.addLayout(opts)
 
-        self.progress = QProgressBar()
+        self.progress = AnimatedProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.setFixedHeight(8)

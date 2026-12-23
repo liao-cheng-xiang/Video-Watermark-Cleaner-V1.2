@@ -61,8 +61,9 @@ from ..config import (
     models_dir,
     suggested_output_dir,
 )
-from . import i18n, theme
+from . import i18n, motion, theme
 from .chrome import SHADOW_MARGIN, MacTitleBar, WindowHost, native_resize_hit_test
+from .motion import AnimatedProgressBar, FadeLabel, FadeMenu, SmoothScrollArea
 from ..core import ffmpeg_tools as ff
 from ..core.ffmpeg_tools import FFmpegError, VideoInfo, format_hms
 from ..core.inpainter import INPAINT_MODES, create_inpainter, gpu_report
@@ -236,7 +237,7 @@ class MainWindow(QMainWindow):
         # self.lbl_status.setText，晚建就会 AttributeError。
         footer = self._build_run_footer(wrap)
 
-        scroll = QScrollArea(wrap)
+        scroll = SmoothScrollArea(wrap)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -250,7 +251,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(14)
 
         # 模式徽标：一眼看出当前是视频还是图片，以及下一步该做什么
-        self.lbl_mode_badge = QLabel("未载入  ·  拖入视频或图片开始")
+        self.lbl_mode_badge = FadeLabel("未载入  ·  拖入视频或图片开始")
         self.lbl_mode_badge.setObjectName("modeBadge")
         self.lbl_mode_badge.setWordWrap(True)
         layout.addWidget(self.lbl_mode_badge)
@@ -601,7 +602,7 @@ class MainWindow(QMainWindow):
         run = QVBoxLayout(box)
         run.setSpacing(8)
 
-        self.progress = QProgressBar()
+        self.progress = AnimatedProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.setTextVisible(False)
@@ -726,7 +727,8 @@ class MainWindow(QMainWindow):
 
         # ---- 设置 → 语言 ---- #
         m_set = bar.addMenu("设置(&S)")
-        self.m_lang = m_set.addMenu("语言 / Language")
+        self.m_lang = FadeMenu("语言 / Language", self)
+        m_set.addMenu(self.m_lang)
         self._lang_actions: dict[str, QAction] = {}
         group = QActionGroup(self)
         group.setExclusive(True)
@@ -741,7 +743,7 @@ class MainWindow(QMainWindow):
 
         # macOS 没有窗口内的菜单栏：把全部菜单收进标题栏右侧的 ⋯ 按钮
         bar.hide()
-        self._app_menu = QMenu(self)
+        self._app_menu = FadeMenu(self)
         for m in (m_file, m_set, m_help):
             if self._app_menu.actions():
                 self._app_menu.addSeparator()
@@ -805,6 +807,13 @@ class MainWindow(QMainWindow):
         self._shell.style().unpolish(self._shell)
         self._shell.style().polish(self._shell)
         self._host.update()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        # 首次显示：整窗淡入（约 320ms，OutCubic）
+        if not getattr(self, "_intro_played", False):
+            self._intro_played = True
+            self._show_anim = motion.fade_in_window(self)
 
     def changeEvent(self, event) -> None:  # noqa: N802
         if event.type() == QEvent.Type.WindowStateChange:
