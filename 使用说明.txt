@@ -232,10 +232,10 @@ SECURITY NOTICE (SmartScreen / antivirus)
    Antivirus alerts are usually PyInstaller heuristic false positives:
         Windows Security -> Protection history -> Restore / Allow.
    Unblock before running (zip and extracted folder):
-        Unblock-File .\video-watermark-cleaner_v1.2.0_win64.zip
+        Unblock-File .\video-watermark-cleaner_v1.3.0_win64.zip
         Get-ChildItem .\视频去水印 -Recurse -File | Unblock-File
    Verify integrity (compare with the SHA256 on the Release page):
-        Get-FileHash .\video-watermark-cleaner_v1.2.0_win64.zip -Algorithm SHA256
+        Get-FileHash .\video-watermark-cleaner_v1.3.0_win64.zip -Algorithm SHA256
    Still blocked? Temporarily turn off "Check apps and files" under
    Windows Security -> App & browser control -> Reputation-based protection.
    The only permanent fix is code signing (an EV certificate removes it at once).

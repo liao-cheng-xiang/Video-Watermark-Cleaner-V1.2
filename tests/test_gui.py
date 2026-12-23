@@ -278,14 +278,21 @@ def main() -> int:
     check("拖入不支持的格式被拒绝", not ev.isAccepted())
 
     # ---------- 界面语言：中 ↔ 英 ----------
+    check("Apple 风格外框已启用",
+          win._shell.objectName() == "windowShell" and win.titlebar.lbl_title.text() != "",
+          win.titlebar.lbl_title.text())
     zh_btn = win.btn_play.text()
     zh_title = win.windowTitle()
     zh_group = win.grp_region.title()
+    zh_bar_title = win.titlebar.lbl_title.text()
     win._set_language("en")
     app.processEvents()
     check("切到英文：按钮文案变化", win.btn_play.text() != zh_btn, win.btn_play.text())
     check("切到英文：窗口标题变化",
           "Video Watermark Cleaner" in win.windowTitle(), win.windowTitle())
+    check("切到英文：标题栏居中标题变化",
+          win.titlebar.lbl_title.text() == "Video Watermark Cleaner",
+          win.titlebar.lbl_title.text())
     check("切到英文：分组标题变化", win.grp_region.title() != zh_group,
           win.grp_region.title())
     check("切到英文：下拉框条目变化",
@@ -296,7 +303,8 @@ def main() -> int:
     check("切回中文：完全还原",
           win.btn_play.text() == zh_btn
           and win.windowTitle() == zh_title
-          and win.grp_region.title() == zh_group,
+          and win.grp_region.title() == zh_group
+          and win.titlebar.lbl_title.text() == zh_bar_title,
           win.btn_play.text())
 
     check("窗口可正常关闭", True)

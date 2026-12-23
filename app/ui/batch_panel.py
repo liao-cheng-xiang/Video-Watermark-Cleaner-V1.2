@@ -54,7 +54,7 @@ class BatchPanel(QGroupBox):
     statusChanged = Signal(str)
 
     def __init__(self, options_provider: Callable[[], tuple[list, dict]], parent=None):
-        super().__init__("⑧ 批量队列", parent)
+        super().__init__("批量队列", parent)
         self._provider = options_provider
         self.items: list[BatchItem] = []
         self.worker: BatchWorker | None = None
@@ -68,7 +68,7 @@ class BatchPanel(QGroupBox):
             "同一机位/同一批素材最适用。"
         )
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#8a8a95; font-size:11px;")
+        hint.setProperty("role", "hint")
         layout.addWidget(hint)
 
         self.lst = QListWidget()
@@ -116,12 +116,13 @@ class BatchPanel(QGroupBox):
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
-        self.progress.setFormat("队列 %p%")
+        self.progress.setFixedHeight(8)
+        self.progress.setTextVisible(False)
         layout.addWidget(self.progress)
 
         self.lbl_status = QLabel("就绪")
         self.lbl_status.setWordWrap(True)
-        self.lbl_status.setStyleSheet("font-size:11px;")
+        self.lbl_status.setProperty("role", "hint")
         layout.addWidget(self.lbl_status)
 
         run = QHBoxLayout()

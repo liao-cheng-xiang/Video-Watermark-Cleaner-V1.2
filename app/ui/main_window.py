@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import cv2
-from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QPoint, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -31,6 +32,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
@@ -59,7 +61,8 @@ from ..config import (
     models_dir,
     suggested_output_dir,
 )
-from . import i18n
+from . import i18n, theme
+from .chrome import SHADOW_MARGIN, MacTitleBar, WindowHost, native_resize_hit_test
 from ..core import ffmpeg_tools as ff
 from ..core.ffmpeg_tools import FFmpegError, VideoInfo, format_hms
 from ..core.inpainter import INPAINT_MODES, create_inpainter, gpu_report
@@ -85,8 +88,15 @@ class MainWindow(QMainWindow):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        # ── Apple 风格外框：无边框 + 自绘标题栏 + 圆角窗口 ──
+        app = QApplication.instance()
+        if app is not None:
+            theme.apply_theme(app)
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowTitle(f"{APP_NAME_CN} v{APP_VERSION}  ·  仅限处理已授权视频")
-        self.resize(1360, 860)
+        self.resize(1420, 900)
+        self.setMinimumSize(1080, 680)
         self.setAcceptDrops(True)
 
         self.settings = QSettings(ORG_NAME, APP_ID)
@@ -123,33 +133,65 @@ class MainWindow(QMainWindow):
     # 界面构建
     # ================================================================== #
     def _build_ui(self) -> None:
-        central = QWidget(self)
+        # ── 圆角窗口壳：宿主（画阴影）→ shell（圆角底）→ 标题栏 + 内容 ──
+        central = WindowHost(self)
+        self._host = central
+        self._host_layout = QVBoxLayout(central)
+        self._host_layout.setContentsMargins(SHADOW_MARGIN, SHADOW_MARGIN, SHADOW_MARGIN, SHADOW_MARGIN + 2)
+        self._host_layout.setSpacing(0)
+        shell = QFrame(central)
+        shell.setObjectName("windowShell")
+        self._shell = shell
+        shell_layout = QVBoxLayout(shell)
+        shell_layout.setContentsMargins(0, 0, 0, 0)
+        shell_layout.setSpacing(0)
+        self.titlebar = MacTitleBar(self, shell)
+        self.titlebar.menuRequested.connect(self._show_app_menu)
+        shell_layout.addWidget(self.titlebar)
+        content = QWidget(shell)
+        content.setObjectName("contentRoot")
+        shell_layout.addWidget(content, 1)
+        self._host_layout.addWidget(shell)
         self.setCentralWidget(central)
-        root = QHBoxLayout(central)
-        root.setContentsMargins(8, 8, 8, 8)
 
-        splitter = QSplitter(Qt.Horizontal, central)
+        root = QHBoxLayout(content)
+        root.setContentsMargins(16, 6, 16, 16)
+        root.setSpacing(0)
+
+        splitter = QSplitter(Qt.Horizontal, content)
+        splitter.setHandleWidth(14)
+        splitter.setChildrenCollapsible(False)
         root.addWidget(splitter)
 
         # ---------- 左：预览 + 播放条 ---------- #
         left = QWidget(splitter)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(10)
 
         self.canvas = VideoCanvas(left)
         left_layout.addWidget(self.canvas, 1)
 
-        transport = QHBoxLayout()
+        transport_bar = QFrame(left)
+        transport_bar.setObjectName("transportBar")
+        transport = QHBoxLayout(transport_bar)
+        transport.setContentsMargins(12, 8, 14, 8)
+        transport.setSpacing(6)
         self.btn_play = QPushButton("▶ 播放")
-        self.btn_play.setFixedWidth(86)
+        self.btn_play.setObjectName("mediaPlay")
+        self.btn_play.setFixedWidth(88)
         self.btn_play.setCheckable(True)
         self.btn_prev = QPushButton("◀|")
-        self.btn_prev.setFixedWidth(38)
+        self.btn_prev.setObjectName("mediaStep")
+        self.btn_prev.setFixedWidth(34)
         self.btn_next = QPushButton("|▶")
-        self.btn_next.setFixedWidth(38)
+        self.btn_next.setObjectName("mediaStep")
+        self.btn_next.setFixedWidth(34)
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, 0)
+        self.slider.setMinimumHeight(22)
         self.lbl_time = QLabel("00:00:00.000 / 00:00:00.000")
+        self.lbl_time.setObjectName("timeLabel")
         self.lbl_time.setMinimumWidth(190)
         self.lbl_time.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         transport.addWidget(self.btn_play)
@@ -157,13 +199,13 @@ class MainWindow(QMainWindow):
         transport.addWidget(self.btn_next)
         transport.addWidget(self.slider, 1)
         transport.addWidget(self.lbl_time)
-        left_layout.addLayout(transport)
+        left_layout.addWidget(transport_bar)
 
         hint = QLabel(
             "在画面上按住左键拖动 = 新建区域　|　拖动区域内部 = 移动　|　拖动手柄 = 缩放　|　"
             "Delete = 删除选中　|　方向键 = 微调（Shift 加速）"
         )
-        hint.setStyleSheet("color:#8a8a95; font-size:11px;")
+        hint.setProperty("role", "hint")
         hint.setWordWrap(True)
         left_layout.addWidget(hint)
 
@@ -176,16 +218,19 @@ class MainWindow(QMainWindow):
         splitter.setSizes([820, 520])
 
         # ---------- 状态栏 ---------- #
-        self.statusBar().showMessage("就绪")
+        # 设计上不再使用 QMainWindow 原生状态栏：它是窗口壳之外的独立一条，
+        # 会破坏圆角窗口的整体感；状态统一显示在底部的「执行」卡片里。
+        self.statusBar().hide()
 
         # 初始状态：未载入 → 未就绪的控件先置灰
         self._apply_mode_ui()
 
     def _build_panel(self, parent: QWidget) -> QWidget:
         wrap = QWidget(parent)
+        wrap.setObjectName("panelWrap")
         outer = QVBoxLayout(wrap)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(6)
+        outer.setSpacing(10)
 
         # 固定底栏必须**先**创建：滚动内容里的批量面板会连接
         # self.lbl_status.setText，晚建就会 AttributeError。
@@ -193,32 +238,30 @@ class MainWindow(QMainWindow):
 
         scroll = QScrollArea(wrap)
         scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setMinimumWidth(430)
         inner = QWidget(scroll)
+        inner.setObjectName("panelInner")
         scroll.setWidget(inner)
 
         layout = QVBoxLayout(inner)
-        layout.setSpacing(10)
+        layout.setContentsMargins(2, 0, 8, 4)
+        layout.setSpacing(14)
 
         # 模式徽标：一眼看出当前是视频还是图片，以及下一步该做什么
         self.lbl_mode_badge = QLabel("未载入  ·  拖入视频或图片开始")
+        self.lbl_mode_badge.setObjectName("modeBadge")
         self.lbl_mode_badge.setWordWrap(True)
-        self.lbl_mode_badge.setStyleSheet(
-            "background:#eef4ff; color:#1d4ed8; border:1px solid #c7dbff;"
-            "border-radius:6px; padding:7px; font-weight:bold; font-size:12px;"
-        )
         layout.addWidget(self.lbl_mode_badge)
 
         banner = QLabel("仅限用于您拥有版权或已获授权的视频 / 图片，禁止去除他人版权水印或规避平台限制")
+        banner.setObjectName("complianceBanner")
         banner.setWordWrap(True)
-        banner.setStyleSheet(
-            "background:#fff8e1; color:#8a5b00; border:1px solid #ffe0a3;"
-            "border-radius:6px; padding:6px; font-size:11px;"
-        )
         layout.addWidget(banner)
 
         # --- 视频信息 --- #
-        grp_info = QGroupBox("① 视频信息")
+        grp_info = QGroupBox("视频信息")
         form = QFormLayout(grp_info)
         self.lbl_file = QLabel("未打开")
         self.lbl_file.setWordWrap(True)
@@ -246,7 +289,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(grp_info)
 
         # --- 水印区域 --- #
-        self.grp_region = QGroupBox("② 水印区域（固定位置，全片复用）")
+        self.grp_region = QGroupBox("水印区域")
         rl = QVBoxLayout(self.grp_region)
         self.lst_regions = QListWidget()
         self.lst_regions.setMaximumHeight(120)
@@ -312,7 +355,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.grp_region)
 
         # --- 修复设置 --- #
-        grp_fix = QGroupBox("③ 修复设置")
+        grp_fix = QGroupBox("修复设置")
         fix = QFormLayout(grp_fix)
 
         self.cmb_mode = QComboBox()
@@ -422,7 +465,7 @@ class MainWindow(QMainWindow):
         il.addRow(QLabel("图片无时间轴，处理完直接写回原格式文件。"))
         layout.addWidget(self.grp_image)
 
-        self.grp_time = QGroupBox("④ 处理时间范围")
+        self.grp_time = QGroupBox("时间范围")
         tl = QGridLayout(self.grp_time)
         self.spn_start = QDoubleSpinBox()
         self.spn_start.setRange(0, 100000)
@@ -451,7 +494,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.grp_time)
 
         # --- 输出设置 --- #
-        self.grp_out = QGroupBox("⑤ 输出设置")
+        self.grp_out = QGroupBox("输出设置")
         ol = QFormLayout(self.grp_out)
 
         # 输出文件夹：给软件一个固定的"落脚点"，不再默认丢回原视频旁边。
@@ -525,13 +568,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.batch_panel)
 
         # --- 日志 --- #
-        grp_log = QGroupBox("⑦ 日志")
+        grp_log = QGroupBox("日志")
         ll = QVBoxLayout(grp_log)
         self.txt_log = QPlainTextEdit()
+        self.txt_log.setObjectName("logView")
         self.txt_log.setReadOnly(True)
         self.txt_log.setMaximumBlockCount(3000)
-        self.txt_log.setMinimumHeight(160)
-        self.txt_log.setStyleSheet("font-family:Consolas,'Cascadia Mono',monospace; font-size:11px;")
+        self.txt_log.setMinimumHeight(170)
         ll.addWidget(self.txt_log)
         btn_clear_log = QPushButton("清空日志")
         btn_clear_log.clicked.connect(self.txt_log.clear)
@@ -539,6 +582,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(grp_log)
 
         layout.addStretch(1)
+
+        # 下拉框里的中文选项很长：限制最小宽度，否则窄面板会出现横向滚动条
+        for combo in wrap.findChildren(QComboBox):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(6)
 
         outer.addWidget(scroll, 1)
         outer.addWidget(footer)
@@ -550,30 +598,29 @@ class MainWindow(QMainWindow):
         从可滚动内容里拆出来，保证任何时候都能点到主操作。
         """
         box = QGroupBox("执行", parent)
-        box.setStyleSheet("QGroupBox{font-weight:bold;}")
         run = QVBoxLayout(box)
-        run.setSpacing(6)
+        run.setSpacing(8)
 
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
-        self.progress.setMinimumHeight(18)
+        self.progress.setTextVisible(False)
+        self.progress.setFixedHeight(8)
         run.addWidget(self.progress)
 
         self.lbl_status = QLabel("就绪")
+        self.lbl_status.setObjectName("statusLabel")
         self.lbl_status.setWordWrap(True)
         run.addWidget(self.lbl_status)
 
         brow = QHBoxLayout()
+        brow.setSpacing(10)
         self.btn_start = QPushButton("开始处理")
+        self.btn_start.setObjectName("primaryButton")
         self.btn_start.setMinimumHeight(42)
-        self.btn_start.setStyleSheet(
-            "QPushButton{font-weight:bold; font-size:14px; background:#1f6feb; color:#fff;"
-            " border:none; border-radius:6px;}"
-            "QPushButton:hover{background:#2f7ff5;}"
-            "QPushButton:disabled{background:#9db8e0; color:#eef;}"
-        )
+        self.btn_start.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_cancel = QPushButton("取消")
+        self.btn_cancel.setObjectName("cancelButton")
         self.btn_cancel.setMinimumHeight(42)
         self.btn_cancel.setEnabled(False)
         brow.addWidget(self.btn_start, 3)
@@ -611,10 +658,7 @@ class MainWindow(QMainWindow):
             if w is not None:
                 w.setEnabled(is_video)
 
-        if is_image:
-            self.grp_time.setTitle("④ 处理时间范围（图片无时间轴，已停用）")
-        else:
-            self.grp_time.setTitle("④ 处理时间范围")
+        self.grp_time.setTitle(i18n.tr("时间范围"))
 
         # 播放/跳帧只对视频有意义：图片模式下整条播放栏停用
         for w in (
@@ -627,10 +671,7 @@ class MainWindow(QMainWindow):
                 w.setEnabled(is_video)
 
         if getattr(self, "grp_region", None) is not None:
-            self.grp_region.setTitle(
-                i18n.tr("② 水印区域（整图复用）" if is_image
-                        else "② 水印区域（固定位置，全片复用）")
-            )
+            self.grp_region.setTitle(i18n.tr("水印区域"))
 
         # 徽标文案
         if is_image:
@@ -698,6 +739,29 @@ class MainWindow(QMainWindow):
             group.addAction(act)
             self._lang_actions[code] = act
 
+        # macOS 没有窗口内的菜单栏：把全部菜单收进标题栏右侧的 ⋯ 按钮
+        bar.hide()
+        self._app_menu = QMenu(self)
+        for m in (m_file, m_set, m_help):
+            if self._app_menu.actions():
+                self._app_menu.addSeparator()
+            for act in m.actions():
+                sub = act.menu()
+                if sub is not None:
+                    self._app_menu.addMenu(sub)
+                elif act.isSeparator():
+                    self._app_menu.addSeparator()
+                else:
+                    self._app_menu.addAction(act)
+
+    def _show_app_menu(self) -> None:
+        """在标题栏 ⋯ 按钮下方弹出主菜单（右对齐按钮）。"""
+        menu = self._app_menu
+        menu.setMinimumWidth(220)
+        btn = self.titlebar.btn_menu
+        x = btn.width() - menu.sizeHint().width()
+        menu.exec(btn.mapToGlobal(QPoint(x, btn.height() + 6)))
+
     # ---------------------------------------------------------------- #
     def _set_language(self, code: str) -> None:
         """切换界面语言，立即生效并记住选择。"""
@@ -718,8 +782,45 @@ class MainWindow(QMainWindow):
             )
         for code, act in getattr(self, "_lang_actions", {}).items():
             act.setChecked(i18n.get_language() == code)
+        if hasattr(self, "titlebar"):
+            en = i18n.get_language() == "en"
+            self.titlebar.set_title("Video Watermark Cleaner" if en else APP_NAME_CN)
+            self.titlebar.set_tooltips(
+                i18n.tr("关闭"), i18n.tr("最小化"), i18n.tr("缩放"), i18n.tr("菜单")
+            )
         self._apply_mode_ui()
         self.canvas.update()
+
+    # ---------------------------------------------------------------- #
+    # 无边框窗口：最大化时收掉阴影边距与圆角；四边拉伸交给系统
+    # ---------------------------------------------------------------- #
+    def _sync_window_chrome(self) -> None:
+        if not hasattr(self, "_host"):
+            return
+        maxed = self.isMaximized() or self.isFullScreen()
+        m = 0 if maxed else SHADOW_MARGIN
+        self._host.set_margin(m)
+        self._host_layout.setContentsMargins(m, m, m, m + (0 if maxed else 2))
+        self._shell.setProperty("windowMaximized", "true" if maxed else "false")
+        self._shell.style().unpolish(self._shell)
+        self._shell.style().polish(self._shell)
+        self._host.update()
+
+    def changeEvent(self, event) -> None:  # noqa: N802
+        if event.type() == QEvent.Type.WindowStateChange:
+            self._sync_window_chrome()
+        super().changeEvent(event)
+
+    def nativeEvent(self, eventType, message):  # noqa: N802
+        try:
+            et = bytes(eventType) if not isinstance(eventType, bytes) else eventType
+        except Exception:  # noqa: BLE001
+            et = b""
+        if et in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+            hit = native_resize_hit_test(self, message)
+            if hit is not None:
+                return True, hit
+        return super().nativeEvent(eventType, message)
 
     def _wire_signals(self) -> None:
         self.canvas.regionAdded.connect(lambda _r: self._sync_region_list())
@@ -1142,7 +1243,7 @@ class MainWindow(QMainWindow):
         self.lst_regions.blockSignals(True)
         self.lst_regions.clear()
         for i, (x, y, w, h) in enumerate(regions):
-            item = QListWidgetItem(f"区域 {i + 1}：x={x}, y={y}, w={w}, h={h}")
+            item = QListWidgetItem(i18n.tr(f"区域 {i + 1}：x={x}, y={y}, w={w}, h={h}"))
             self.lst_regions.addItem(item)
         self.lst_regions.setCurrentRow(self.canvas.selected_index())
         self.lst_regions.blockSignals(False)
@@ -1684,6 +1785,7 @@ def run_app(argv: list[str] | None = None) -> int:
     """启动 GUI 应用。"""
     setup_logging()
     app = QApplication(argv if argv is not None else sys.argv)
+    theme.apply_theme(app)
     app.setApplicationName(APP_NAME_CN)
     app.setOrganizationName(ORG_NAME)
     app.setApplicationVersion(APP_VERSION)

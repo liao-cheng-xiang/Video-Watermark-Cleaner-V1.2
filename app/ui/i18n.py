@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMenu,
     QTabWidget,
     QTableWidget,
@@ -255,6 +256,33 @@ _RAW_EN: dict[str, str] = {
     "Intel · h264_qsv": "Intel · h264_qsv",
     "AMD · h264_amf": "AMD · h264_amf",
     "CPU · libx265（H.265）": "CPU · libx265 (H.265)",
+    # ---- 新版卡片标题 / 窗口控件 ----
+    "视频信息": "Media info",
+    "水印区域": "Watermark region",
+    "修复设置": "Repair",
+    "时间范围": "Time range",
+    "输出设置": "Output",
+    "日志": "Log",
+    "批量队列": "Batch queue",
+    "执行": "Run",
+    "关闭": "Close",
+    "最小化": "Minimize",
+    "缩放": "Zoom",
+    "菜单": "Menu",
+    # ---- 画布与提示 ----
+    "把视频或图片直接拖到这里": "Drop a video or image here",
+    "松手即可载入": "Release to load",
+    "或者点右侧的「打开视频 / 打开图片」 视频：MP4 / MOV / AVI / MKV / WEBM 图片：PNG / JPG / WEBP / BMP / TIFF 载入后在画面上按住左键拖动即可框选水印区域":
+        "Or use “Open video / Open image” on the right\n"
+        "Video: MP4 / MOV / AVI / MKV / WEBM\n"
+        "Image: PNG / JPG / WEBP / BMP / TIFF\n"
+        "Then drag on the frame to box the watermark",
+    "在画面上按住左键拖动 = 新建区域 | 拖动区域内部 = 移动 | 拖动手柄 = 缩放 | Delete = 删除选中 | 方向键 = 微调（Shift 加速）":
+        "Drag on the frame to draw a region  |  Drag inside to move  |  Drag handles to resize  |  "
+        "Delete to remove  |  Arrow keys to nudge (Shift = faster)",
+    "仅限用于您拥有版权或已获授权的视频 / 图片，禁止去除他人版权水印或规避平台限制":
+        "Use only on video/image content you own or are authorized to edit. "
+        "Do not remove others' copyright watermarks or evade platform restrictions.",
 }
 
 _EN: dict[str, str] = {_norm(k): v for k, v in _RAW_EN.items()}
@@ -308,6 +336,8 @@ def _nodes(root: QWidget) -> list[tuple[str, Any, int]]:
             out.extend(("combo", w, i) for i in range(w.count()))
         elif isinstance(w, QTabWidget):
             out.extend(("tab", w, i) for i in range(w.count()))
+        elif isinstance(w, QListWidget):
+            out.extend(("listitem", w, i) for i in range(w.count()))
         elif isinstance(w, QTableWidget) and w.columnCount() > 0:
             out.extend(("header", w, i) for i in range(w.columnCount()))
     for act in root.findChildren(QAction):
@@ -328,6 +358,9 @@ def _get(kind: str, obj: Any, idx: int) -> str:
         return obj.itemText(idx)
     if kind == "tab":
         return obj.tabText(idx)
+    if kind == "listitem":
+        item = obj.item(idx)
+        return item.text() if item else ""
     if kind == "header":
         item = obj.horizontalHeaderItem(idx)
         return item.text() if item else ""
@@ -349,6 +382,10 @@ def _set(kind: str, obj: Any, idx: int, text: str) -> None:
         obj.setItemText(idx, text)
     elif kind == "tab":
         obj.setTabText(idx, text)
+    elif kind == "listitem":
+        item = obj.item(idx)
+        if item is not None:
+            item.setText(text)
     elif kind == "header":
         item = obj.horizontalHeaderItem(idx)
         if item is not None:

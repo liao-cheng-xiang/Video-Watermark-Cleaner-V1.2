@@ -138,6 +138,11 @@ for doc in ("README.md", "LICENSE.txt", "使用说明.txt"):
     if p.is_file():
         datas.append((str(p), "."))
 
+# 主题资源（SVG 勾选框 / 箭头图标）
+assets_dir = ROOT / "assets"
+if assets_dir.is_dir():
+    datas.append((str(assets_dir), "assets"))
+
 # FFmpeg（可选）
 if WITH_FFMPEG:
     found = 0

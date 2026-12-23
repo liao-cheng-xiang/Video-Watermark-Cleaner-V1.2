@@ -25,6 +25,16 @@
 > 反馈 / 联系：**2481934861@qq.com**（也欢迎在仓库 Issues 里提问）
 > English readers: jump to **[English Quick Start](#english-quick-start)**.
 
+**界面预览（Apple / macOS 风格外观，v1.3.0）**
+
+![视频模式 · Apple 风格界面](docs/screenshots/ui_apple_video.png)
+![图片模式 · Apple 风格界面](docs/screenshots/ui_apple_image.png)
+![空状态 · Apple 风格界面](docs/screenshots/ui_apple_empty.png)
+
+> 无边框圆角窗口 + 左上角红黄绿交通灯 + 居中标题 + 白色分组卡片浮于浅灰底（类似 macOS「系统设置」）
+> + 深色圆角预览画布（类似 QuickTime）+ 细窄浮层滚动条 + 系统蓝强调色。仅改外观，全部功能与快捷键保持不变。
+> 主题定义在 `app/ui/theme.py`，窗口外框在 `app/ui/chrome.py`。
+
 ---
 
 ## English Quick Start
@@ -82,6 +92,13 @@ click **More info → Run anyway** (details in §9.2 *Windows Security Notice*).
 **UI language**: switch between **中文 / English** under *Settings → Language*; it
 applies instantly and is remembered. Menu, buttons, labels, dialogs and canvas hints
 are translated; processing log lines from the engine remain in Chinese.
+
+**Appearance (v1.3.0)**: the interface follows Apple's macOS visual language — a
+frameless rounded window with traffic lights and a centered title, white grouped cards
+on `#F5F5F7`, a dark rounded preview canvas, `#007AFF` accents and slim scrollbars.
+All processing features and shortcuts are unchanged.
+
+![English UI · Apple style](docs/screenshots/ui_apple_english.png)
 
 **Docs**: `使用说明.txt` (bilingual quick guide) ·
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (design & degradation strategy) ·

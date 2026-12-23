@@ -9,8 +9,16 @@
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QImage,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import QMenu, QWidget
 
 from . import i18n
@@ -344,22 +352,28 @@ class VideoCanvas(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(24, 24, 28))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        # 圆角深色画布（macOS 深色内容区的观感）
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(self.rect()), 14, 14)
+        painter.setClipPath(clip)
+        painter.fillRect(self.rect(), QColor("#141416"))
 
         if self._pixmap is None or self._pixmap.isNull():
             # 空状态：画一个虚线投放框，让"可以拖进来"这件事一眼可见
             highlight = getattr(self, "_drop_highlight", False)
-            box = self.rect().adjusted(36, 36, -36, -36)
-            pen = QPen(QColor(70, 130, 220) if highlight else QColor(72, 74, 84))
-            pen.setWidth(2)
-            pen.setStyle(Qt.DashLine)
+            box = self.rect().adjusted(40, 40, -40, -40)
+            pen = QPen(QColor(10, 132, 255) if highlight else QColor(84, 84, 88))
+            pen.setWidthF(1.5)
+            pen.setStyle(Qt.PenStyle.DashLine)
             painter.setPen(pen)
-            painter.drawRoundedRect(box, 12, 12)
+            painter.setBrush(QColor(10, 132, 255, 18) if highlight else Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(box, 16, 16)
 
-            painter.setPen(QColor(150, 160, 180) if highlight else QColor(120, 120, 130))
+            painter.setPen(QColor(255, 255, 255) if highlight else QColor(235, 235, 245))
             font = QFont()
-            font.setPointSize(12)
-            font.setBold(True)
+            font.setPixelSize(19)
+            font.setWeight(QFont.Weight.DemiBold)
             painter.setFont(font)
             painter.drawText(
                 box.adjusted(0, 0, 0, -74), Qt.AlignCenter,
@@ -367,9 +381,9 @@ class VideoCanvas(QWidget):
             )
 
             font2 = QFont()
-            font2.setPointSize(10)
+            font2.setPixelSize(12)
             painter.setFont(font2)
-            painter.setPen(QColor(110, 114, 124))
+            painter.setPen(QColor(152, 152, 157))
             painter.drawText(
                 box.adjusted(0, 74, 0, 0), Qt.AlignCenter,
                 i18n.tr(
@@ -389,41 +403,46 @@ class VideoCanvas(QWidget):
         for i, r in enumerate(self._regions):
             wr = self._to_widget_rect(r)
             selected = i == self._selected
-            color = QColor(255, 196, 0) if selected else QColor(0, 214, 143)
+            color = QColor(255, 159, 10) if selected else QColor(48, 209, 88)
             pen = QPen(color, 2)
             painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(wr)
 
             # 半透明填充，方便看清覆盖范围
             fill = QColor(color)
-            fill.setAlpha(48)
+            fill.setAlpha(40)
             painter.fillRect(wr, fill)
 
-            # 序号标签
+            # 序号标签（圆角小胶囊）
             label = f"#{i + 1}"
-            painter.setFont(QFont("Segoe UI", 9, QFont.Bold))
+            painter.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
             metrics = painter.fontMetrics()
-            tw = metrics.horizontalAdvance(label) + 8
-            th = metrics.height() + 2
+            tw = metrics.horizontalAdvance(label) + 12
+            th = metrics.height() + 4
             lx = wr.x()
             ly = max(0, wr.y() - th)
-            painter.fillRect(QRect(lx, ly, tw, th), color)
-            painter.setPen(QColor(20, 20, 20))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            painter.drawRoundedRect(QRectF(lx, ly, tw, th), th / 2, th / 2)
+            painter.setPen(QColor(20, 20, 22))
             painter.drawText(QRect(lx, ly, tw, th), Qt.AlignCenter, label)
 
-            # 选中时画手柄
+            # 选中时画白色圆形手柄
             if selected:
-                painter.setPen(QPen(QColor(255, 255, 255), 1))
+                painter.setPen(QPen(QColor(255, 255, 255), 1.5))
                 painter.setBrush(color)
                 for cx, cy in self._handle_points(wr):
-                    painter.drawRect(cx - HANDLE_SIZE // 2, cy - HANDLE_SIZE // 2, HANDLE_SIZE, HANDLE_SIZE)
-                painter.setBrush(Qt.NoBrush)
+                    rr = HANDLE_SIZE / 2
+                    painter.drawEllipse(QPointF(cx, cy), rr, rr)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
 
         # 正在拖拽的新选区
         if self._mode == self._CREATE:
             rect = QRect(self._drag_start, self._drag_cur).normalized()
-            pen = QPen(QColor(255, 82, 82), 2, Qt.DashLine)
+            pen = QPen(QColor(255, 69, 58), 2, Qt.PenStyle.DashLine)
             painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(rect)
             painter.setPen(QColor(255, 255, 255))
             painter.setFont(QFont("Segoe UI", 9))
